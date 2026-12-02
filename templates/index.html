@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>隨機配對抽籤</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0;
+            padding: 20px;
+        }
+        .card {
+            background: white;
+            border-radius: 20px;
+            padding: 40px 30px;
+            max-width: 420px;
+            width: 100%;
+            text-align: center;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        h1 {
+            margin: 0 0 10px;
+            font-size: 28px;
+            color: #333;
+        }
+        .subtitle {
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 15px;
+        }
+        #result {
+            font-size: 32px;
+            font-weight: bold;
+            color: #764ba2;
+            min-height: 60px;
+            margin: 20px 0;
+            word-break: break-all;
+        }
+        button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 16px 40px;
+            font-size: 18px;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: transform 0.1s, opacity 0.2s;
+        }
+        button:hover { transform: translateY(-2px); }
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+        .info {
+            margin-top: 25px;
+            font-size: 14px;
+            color: #888;
+        }
+        .already {
+            background: #f0f0f0;
+            padding: 20px;
+            border-radius: 12px;
+            color: #555;
+        }
+        .already strong {
+            color: #764ba2;
+            font-size: 24px;
+        }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>隨機配對抽籤</h1>
+        <p class="subtitle">每人只能抽一次，抽中即從名單剔除</p>
+
+        {% if already %}
+            <div class="already">
+                你已經抽過了<br>
+                <strong>{{ already }}</strong>
+            </div>
+        {% else %}
+            <div id="result">點擊下方按鈕開始抽籤</div>
+            <button id="drawBtn" onclick="draw()">開始抽籤</button>
+        {% endif %}
+
+        <div class="info">
+            剩餘人數：<span id="remaining">{{ remaining }}</span>
+        </div>
+    </div>
+
+    <script>
+        async function draw() {
+            const btn = document.getElementById("drawBtn");
+            const result = document.getElementById("result");
+            btn.disabled = true;
+            result.textContent = "抽籤中...";
+
+            try {
+                const res = await fetch("/draw", { method: "POST" });
+                const data = await res.json();
+
+                if (data.success) {
+                    result.textContent = data.name;
+                    document.getElementById("remaining").textContent = data.remaining;
+                    btn.style.display = "none";
+                } else {
+                    result.textContent = data.message;
+                    if (data.name) {
+                        result.textContent = "你已抽過：" + data.name;
+                    }
+                }
+            } catch (e) {
+                result.textContent = "發生錯誤，請稍後再試";
+                btn.disabled = false;
+            }
+        }
+    </script>
+</body>
+</html>
