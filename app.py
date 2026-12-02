@@ -2,8 +2,7 @@ import os
 import random
 from flask import Flask, render_template, jsonify, session, request, redirect, url_for
 from threading import Lock
-import psycopg2
-from psycopg2.extras import RealDictCursor
+import psycopg
 from contextlib import contextmanager
 
 app = Flask(__name__)
@@ -17,7 +16,7 @@ ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "reset123")
 
 @contextmanager
 def get_db():
-    conn = psycopg2.connect(DATABASE_URL)
+    conn = psycopg.connect(DATABASE_URL)
     try:
         yield conn
         conn.commit()
@@ -42,13 +41,11 @@ def init_db():
                     value TEXT
                 )
             """)
-            # 初始化 generation
             cur.execute("""
                 INSERT INTO app_state (key, value)
                 VALUES ('generation', '1')
                 ON CONFLICT (key) DO NOTHING
             """)
-            # 如果名單是空的，放入原始名單
             cur.execute("SELECT COUNT(*) FROM names")
             if cur.fetchone()[0] == 0:
                 for name in ORIGINAL_NAMES:
@@ -87,14 +84,16 @@ def has_drawn_this_round():
     current_gen = get_generation()
     return drawn_gen is not None and drawn_gen == current_gen
 
-# 啟動時初始化資料庫
 if DATABASE_URL:
-    init_db()
+    try:
+        init_db()
+    except Exception as e:
+        print("DB init warning:", e)
 
 @app.route("/")
 def index():
     already = session.get("drawn_name") if has_drawn_this_round() else None
-    remaining = len(load_names())
+    remaining = len(load_names()) if DATABASE_URL else 0
     return render_template("index.html", already=already, remaining=remaining)
 
 @app.route("/draw", methods=["POST"])
@@ -156,7 +155,7 @@ def admin():
             return render_template("admin.html", error="密碼錯誤", logged_in=False)
 
     logged_in = session.get("admin", False)
-    remaining = len(load_names())
+    remaining = len(load_names()) if DATABASE_URL else 0
     return render_template("admin.html", logged_in=logged_in, remaining=remaining, error=None)
 
 @app.route("/admin/reset", methods=["POST"])
