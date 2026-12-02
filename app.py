@@ -7,10 +7,24 @@ app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "change-this-secret-key-please-12345")
 
 NAMES_FILE = "names.txt"
+GEN_FILE = "generation.txt"
 LOCK = Lock()
 
 ORIGINAL_NAMES = ["Alex", "603", "Lily", "Ernest", "Mac", "ToTo", "Carmen", "Ann", "Kenny", "Cindy"]
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "reset123")
+
+def get_generation():
+    if not os.path.exists(GEN_FILE):
+        return 1
+    try:
+        with open(GEN_FILE, "r") as f:
+            return int(f.read().strip() or "1")
+    except:
+        return 1
+
+def set_generation(gen):
+    with open(GEN_FILE, "w") as f:
+        f.write(str(gen))
 
 def load_names():
     if not os.path.exists(NAMES_FILE):
@@ -24,15 +38,20 @@ def save_names(names):
         for name in names:
             f.write(name + "\n")
 
+def has_drawn_this_round():
+    drawn_gen = session.get("drawn_generation")
+    current_gen = get_generation()
+    return drawn_gen is not None and drawn_gen == current_gen
+
 @app.route("/")
 def index():
-    already = session.get("drawn_name")
+    already = session.get("drawn_name") if has_drawn_this_round() else None
     remaining = len(load_names())
     return render_template("index.html", already=already, remaining=remaining)
 
 @app.route("/draw", methods=["POST"])
 def draw():
-    if session.get("drawn_name"):
+    if has_drawn_this_round():
         return jsonify({
             "success": False,
             "message": "你已經抽過了，不能再抽。",
@@ -69,6 +88,7 @@ def draw():
 
         session["drawn_name"] = name
         session["own_name"] = matched_own
+        session["drawn_generation"] = get_generation()
         session.permanent = True
 
         return jsonify({
@@ -98,7 +118,11 @@ def admin_reset():
 
     with LOCK:
         save_names(ORIGINAL_NAMES[:])
-    return jsonify({"success": True, "message": "名單已重設", "remaining": len(ORIGINAL_NAMES)})
+        # 增加 generation，讓之前抽過的人可以重新抽
+        new_gen = get_generation() + 1
+        set_generation(new_gen)
+
+    return jsonify({"success": True, "message": "名單已重設，所有人可以重新抽籤", "remaining": len(ORIGINAL_NAMES)})
 
 @app.route("/admin/logout")
 def admin_logout():
