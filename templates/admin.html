@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>管理頁面</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0;
+            padding: 20px;
+        }
+        .card {
+            background: white;
+            border-radius: 20px;
+            padding: 40px 30px;
+            max-width: 420px;
+            width: 100%;
+            text-align: center;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        h1 { margin: 0 0 20px; font-size: 26px; color: #333; }
+        input[type="password"] {
+            width: 100%;
+            padding: 14px 16px;
+            font-size: 16px;
+            border: 2px solid #e0e0e0;
+            border-radius: 12px;
+            margin-bottom: 16px;
+            outline: none;
+        }
+        input:focus { border-color: #764ba2; }
+        button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 14px 30px;
+            font-size: 16px;
+            border-radius: 50px;
+            cursor: pointer;
+            width: 100%;
+            margin-bottom: 10px;
+        }
+        button:hover { opacity: 0.9; }
+        .error { color: #e74c3c; margin-bottom: 16px; font-size: 14px; }
+        .info { margin: 20px 0; font-size: 16px; color: #555; }
+        .success { color: #27ae60; margin: 16px 0; }
+        a { color: #764ba2; text-decoration: none; font-size: 14px; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>管理頁面</h1>
+
+        {% if not logged_in %}
+            {% if error %}
+                <div class="error">{{ error }}</div>
+            {% endif %}
+            <form method="POST">
+                <input type="password" name="password" placeholder="輸入管理密碼" required>
+                <button type="submit">登入</button>
+            </form>
+        {% else %}
+            <div class="info">
+                目前剩餘人數：<strong>{{ remaining }}</strong>
+            </div>
+            <button onclick="resetList()">重設名單</button>
+            <div id="msg" class="success"></div>
+            <p><a href="/admin/logout">登出</a> · <a href="/">返回抽籤頁</a></p>
+        {% endif %}
+    </div>
+
+    <script>
+        async function resetList() {
+            if (!confirm("確定要重設整個名單嗎？")) return;
+            const res = await fetch("/admin/reset", { method: "POST" });
+            const data = await res.json();
+            document.getElementById("msg").textContent = data.message || "完成";
+            if (data.success) {
+                setTimeout(() => location.reload(), 800);
+            }
+        }
+    </script>
+</body>
+</html>

@@ -43,6 +43,18 @@
             margin: 20px 0;
             word-break: break-all;
         }
+        input[type="text"] {
+            width: 100%;
+            padding: 14px 16px;
+            font-size: 16px;
+            border: 2px solid #e0e0e0;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            outline: none;
+        }
+        input[type="text"]:focus {
+            border-color: #764ba2;
+        }
         button {
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             color: white;
@@ -52,6 +64,7 @@
             border-radius: 50px;
             cursor: pointer;
             transition: transform 0.1s, opacity 0.2s;
+            width: 100%;
         }
         button:hover { transform: translateY(-2px); }
         button:disabled {
@@ -74,12 +87,18 @@
             color: #764ba2;
             font-size: 24px;
         }
+        .name-list {
+            font-size: 13px;
+            color: #999;
+            margin-top: 10px;
+            line-height: 1.5;
+        }
     </style>
 </head>
 <body>
     <div class="card">
         <h1>隨機配對抽籤</h1>
-        <p class="subtitle">每人只能抽一次，抽中即從名單剔除</p>
+        <p class="subtitle">先輸入自己的姓名，避免抽到自己<br>每人只能抽一次</p>
 
         {% if already %}
             <div class="already">
@@ -87,8 +106,12 @@
                 <strong>{{ already }}</strong>
             </div>
         {% else %}
-            <div id="result">點擊下方按鈕開始抽籤</div>
+            <input type="text" id="ownName" placeholder="請輸入你的姓名" autocomplete="off">
+            <div id="result">輸入姓名後點擊抽籤</div>
             <button id="drawBtn" onclick="draw()">開始抽籤</button>
+            <div class="name-list">
+                名單：Alex, 603, Lily, Ernest, Mac, ToTo, Carmen, Ann, Kenny, Cindy
+            </div>
         {% endif %}
 
         <div class="info">
@@ -100,28 +123,47 @@
         async function draw() {
             const btn = document.getElementById("drawBtn");
             const result = document.getElementById("result");
+            const ownNameInput = document.getElementById("ownName");
+            const ownName = ownNameInput.value.trim();
+
+            if (!ownName) {
+                result.textContent = "請先輸入你的姓名";
+                return;
+            }
+
             btn.disabled = true;
             result.textContent = "抽籤中...";
 
             try {
-                const res = await fetch("/draw", { method: "POST" });
+                const res = await fetch("/draw", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ own_name: ownName })
+                });
                 const data = await res.json();
 
                 if (data.success) {
                     result.textContent = data.name;
                     document.getElementById("remaining").textContent = data.remaining;
                     btn.style.display = "none";
+                    ownNameInput.style.display = "none";
                 } else {
                     result.textContent = data.message;
                     if (data.name) {
                         result.textContent = "你已抽過：" + data.name;
                     }
+                    btn.disabled = false;
                 }
             } catch (e) {
                 result.textContent = "發生錯誤，請稍後再試";
                 btn.disabled = false;
             }
         }
+
+        // Enter 鍵也可抽籤
+        document.getElementById("ownName")?.addEventListener("keypress", function(e) {
+            if (e.key === "Enter") draw();
+        });
     </script>
 </body>
 </html>
