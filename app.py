@@ -2,46 +2,94 @@ import os
 import random
 from flask import Flask, render_template, jsonify, session, request, redirect, url_for
 from threading import Lock
+import psycopg2
+from psycopg2.extras import RealDictCursor
+from contextlib import contextmanager
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "change-this-secret-key-please-12345")
 
-NAMES_FILE = "names.txt"
-GEN_FILE = "generation.txt"
 LOCK = Lock()
+DATABASE_URL = os.environ.get("DATABASE_URL")
 
 ORIGINAL_NAMES = ["Alex", "603", "Lily", "Ernest", "Mac", "ToTo", "Carmen", "Ann", "Kenny", "Cindy"]
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "reset123")
 
-def get_generation():
-    if not os.path.exists(GEN_FILE):
-        return 1
+@contextmanager
+def get_db():
+    conn = psycopg2.connect(DATABASE_URL)
     try:
-        with open(GEN_FILE, "r") as f:
-            return int(f.read().strip() or "1")
-    except:
-        return 1
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+def init_db():
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS names (
+                    id SERIAL PRIMARY KEY,
+                    name TEXT UNIQUE NOT NULL
+                )
+            """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS app_state (
+                    key TEXT PRIMARY KEY,
+                    value TEXT
+                )
+            """)
+            # 初始化 generation
+            cur.execute("""
+                INSERT INTO app_state (key, value)
+                VALUES ('generation', '1')
+                ON CONFLICT (key) DO NOTHING
+            """)
+            # 如果名單是空的，放入原始名單
+            cur.execute("SELECT COUNT(*) FROM names")
+            if cur.fetchone()[0] == 0:
+                for name in ORIGINAL_NAMES:
+                    cur.execute("INSERT INTO names (name) VALUES (%s) ON CONFLICT DO NOTHING", (name,))
+
+def get_generation():
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT value FROM app_state WHERE key = 'generation'")
+            row = cur.fetchone()
+            return int(row[0]) if row else 1
 
 def set_generation(gen):
-    with open(GEN_FILE, "w") as f:
-        f.write(str(gen))
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                INSERT INTO app_state (key, value) VALUES ('generation', %s)
+                ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+            """, (str(gen),))
 
 def load_names():
-    if not os.path.exists(NAMES_FILE):
-        return []
-    with open(NAMES_FILE, "r", encoding="utf-8") as f:
-        names = [line.strip() for line in f if line.strip()]
-    return names
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT name FROM names ORDER BY name")
+            return [row[0] for row in cur.fetchall()]
 
 def save_names(names):
-    with open(NAMES_FILE, "w", encoding="utf-8") as f:
-        for name in names:
-            f.write(name + "\n")
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM names")
+            for name in names:
+                cur.execute("INSERT INTO names (name) VALUES (%s)", (name,))
 
 def has_drawn_this_round():
     drawn_gen = session.get("drawn_generation")
     current_gen = get_generation()
     return drawn_gen is not None and drawn_gen == current_gen
+
+# 啟動時初始化資料庫
+if DATABASE_URL:
+    init_db()
 
 @app.route("/")
 def index():
@@ -118,7 +166,6 @@ def admin_reset():
 
     with LOCK:
         save_names(ORIGINAL_NAMES[:])
-        # 增加 generation，讓之前抽過的人可以重新抽
         new_gen = get_generation() + 1
         set_generation(new_gen)
 
